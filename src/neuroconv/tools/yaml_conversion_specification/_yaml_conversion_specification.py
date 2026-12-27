@@ -66,6 +66,24 @@ def _resolve_conversion_options(
     }
 
 
+def _validate_conversion_specification(specification: dict) -> None:
+    schema_folder = Path(__file__).parent.parent.parent / "schemas"
+
+    specification_schema = load_dict_from_file(file_path=schema_folder / "yaml_conversion_specification_schema.json")
+    # Keep shared metadata sections tied to the converter's canonical schemas.
+    registry = Registry().with_resources(
+        (name, Resource.from_contents(load_dict_from_file(file_path=schema_folder / name)))
+        for name in ("metadata_schema.json", "base_metadata_schema.json", "timeintervals_schema.json")
+    )
+
+    # Validate using the registry
+    validate(
+        instance=specification,
+        schema=specification_schema,
+        registry=registry,
+    )
+
+
 def run_conversion_from_yaml(
     specification_file_path: FilePath,
     data_folder_path: DirectoryPath | None = None,
@@ -108,21 +126,7 @@ def run_conversion_from_yaml(
         output_folder_path.mkdir(exist_ok=True)
 
     specification = load_dict_from_file(file_path=specification_file_path)
-    schema_folder = Path(__file__).parent.parent.parent / "schemas"
-
-    # Load all required schemas
-    specification_schema = load_dict_from_file(file_path=schema_folder / "yaml_conversion_specification_schema.json")
-    metadata_schema = load_dict_from_file(file_path=schema_folder / "metadata_schema.json")
-
-    # The yaml specification references the metadata schema, so we need to load it into the registry
-    registry = Registry().with_resource("metadata_schema.json", Resource.from_contents(metadata_schema))
-
-    # Validate using the registry
-    validate(
-        instance=specification,
-        schema=specification_schema,
-        registry=registry,
-    )
+    _validate_conversion_specification(specification)
 
     upload_to_dandiset = "upload_to_dandiset" in specification
     if upload_to_dandiset:
