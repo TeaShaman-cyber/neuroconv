@@ -8,6 +8,10 @@
   "required": ["NWBFile"],
   "additionalProperties": false,
   "properties": {
+    "Devices": {"$ref": "./base_metadata_schema.json#/properties/Devices"},
+    "DeviceModels": {"$ref": "./base_metadata_schema.json#/properties/DeviceModels"},
+    "ExternalResources": {"$ref": "./base_metadata_schema.json#/properties/ExternalResources"},
+    "TimeIntervals": {"$ref": "./timeintervals_schema.json#/properties/TimeIntervals"},
     "NWBFile": {
       "type": "object",
       "additionalProperties": false,
