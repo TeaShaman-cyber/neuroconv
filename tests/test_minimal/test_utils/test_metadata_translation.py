@@ -613,3 +613,25 @@ class TestCrossModalityTranslationContract:
         }
 
         assert _translate_old_metadata(metadata) == expected_translated_metadata
+
+
+def test_trace_collision_fallback_preserves_all_roles():
+    metadata = {
+        "Ophys": {
+            "Fluorescence": {
+                "plane": {
+                    "raw": {"name": "X"},
+                    "deconvolved": {"name": "DfOverF"},
+                    "neuropil": {"name": "DfOverF_2"},
+                }
+            },
+            "DfOverF": {"plane": {"dff": {"name": "X", "description": "df/F trace"}}},
+        }
+    }
+    traces = _translate_old_metadata(metadata)["Ophys"]["RoiResponses"]["plane"]
+    assert traces == {
+        "raw": {"name": "X"},
+        "deconvolved": {"name": "DfOverF"},
+        "neuropil": {"name": "DfOverF_2"},
+        "dff": {"name": "DfOverF_3", "description": "df/F trace"},
+    }

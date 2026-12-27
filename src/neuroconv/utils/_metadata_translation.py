@@ -295,16 +295,22 @@ def _resolve_name_collisions(entries: dict, names_by_role: dict) -> None:
     The old format could give a trace the same name in ``Fluorescence`` and in ``DfOverF``, because they
     were separate containers, and the defaults did exactly that (``RoiResponseSeries`` for both the raw
     and the df/F trace). The dict format writes one container, where the second one would be dropped, so
-    the later role falls back to the dict format's own name, which cannot collide.
+    the later role falls back to the dict format's own name, with a suffix if that name is occupied.
     """
+    reserved_names = {entry.get("name") for entry in entries.values()}
     seen_names = set()
     for role, entry in entries.items():
         name = entry.get("name")
         if name is None:
             continue
         if name in seen_names and role in names_by_role:
-            entry["name"] = names_by_role[role]
-            name = entry["name"]
+            fallback = names_by_role[role]
+            name = fallback
+            suffix = 2
+            while name in seen_names or name in reserved_names:
+                name = f"{fallback}_{suffix}"
+                suffix += 1
+            entry["name"] = name
         seen_names.add(name)
 
 
