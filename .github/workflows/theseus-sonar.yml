@@ -1,0 +1,30 @@
+name: Theseus SonarQube baseline
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    if: github.repository == 'TeaShaman-cyber/neuroconv'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: false
+      - name: Install test dependencies
+        run: uv pip install --system -e . --group test
+      - name: Minimal suite with branch coverage
+        env:
+          COVERAGE_RCFILE: .coveragerc-sonar
+        run: python -m pytest tests/test_minimal -n 0 -q -o addopts='' --cov=neuroconv --cov-branch --cov-report=xml:coverage.xml
+      - name: SonarQube scan
+        uses: SonarSource/sonarqube-scan-action@fd88b7d7ccbaefd23d8f36f73b59db7a3d246602 # v6
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
