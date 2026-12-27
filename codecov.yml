@@ -1,0 +1,17 @@
+comment: false
+
+codecov:
+  notify:
+    require_ci_to_pass: yes
+
+coverage:
+  status:
+    project: off
+    patch: off
+
+ignore:
+  - "./tests/"
+  - "./setup.py"
+  - "./docs/"
+  - "./documentation/"
+  - "./src/neuroconv/tools/aws/"
