@@ -311,7 +311,15 @@ def _copy_without_title_keys(d: Any) -> dict[str, Any] | None:
     if not isinstance(d, dict):
         return d
 
-    return {key: _copy_without_title_keys(value) for key, value in d.items() if key != "title"}
+    result = {}
+    for key, value in d.items():
+        if key == "title":
+            continue
+        if key in ("properties", "patternProperties", "$defs", "definitions") and isinstance(value, dict):
+            result[key] = {name: _copy_without_title_keys(schema) for name, schema in value.items()}
+        else:
+            result[key] = _copy_without_title_keys(value)
+    return result
 
 
 def fill_defaults(schema: dict[str, Any], defaults: dict[str, Any], overwrite: bool = True) -> None:

@@ -652,3 +652,12 @@ class TestPEP563Annotations:
         source_schema = pep563_interface.get_source_schema()
         assert source_schema["properties"]["folder_path"] == {"format": "directory-path", "type": "string"}
         assert source_schema["properties"]["verbose"] == {"default": False, "type": "boolean"}
+
+
+def test_get_json_schema_preserves_title_parameter():
+    def method(title: str):
+        """Example method."""
+
+    schema = get_json_schema_from_method_signature(method=method)
+    assert schema["properties"]["title"] == {"type": "string"}
+    validate({"title": "experiment"}, schema)
