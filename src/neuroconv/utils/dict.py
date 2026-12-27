@@ -6,7 +6,6 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import yaml
 from pydantic import FilePath
 
@@ -95,9 +94,11 @@ def append_replace_dict_in_list(
     if not isinstance(ls, list):
         return d
     if isinstance(d, collections.abc.Mapping):
-        indxs = np.where(
-            [d.get(compare_key, None) == i[compare_key] for i in ls if isinstance(i, collections.abc.Mapping)]
-        )[0]
+        indxs = [
+            idx
+            for idx, item in enumerate(ls)
+            if isinstance(item, collections.abc.Mapping) and d.get(compare_key, None) == item[compare_key]
+        ]
         if len(indxs) > 0:
             for idx in indxs:
                 if list_dict_deep_update:

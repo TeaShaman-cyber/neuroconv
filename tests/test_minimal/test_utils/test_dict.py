@@ -2,9 +2,10 @@ import json
 import unittest
 from copy import deepcopy
 
+import pytest
 import yaml
 
-from neuroconv.utils.dict import DeepDict, load_dict_from_file
+from neuroconv.utils.dict import DeepDict, append_replace_dict_in_list, load_dict_from_file
 
 
 def test_load_yaml_with_utf8_characters(tmp_path):
@@ -117,3 +118,12 @@ class TestDeepDict(unittest.TestCase):
         dd2["a"]["b"]["c"] = 0
         self.assertEqual(dd2["a"]["b"]["c"], 0)
         self.assertEqual(self.dd["a"]["b"]["c"], 42)
+
+
+@pytest.mark.parametrize("deep_update", [True, False])
+def test_append_replace_dict_preserves_mixed_list_positions(deep_update):
+    items = ["keep", {"name": "x", "value": 1}, 42, {"name": "x", "value": 3}]
+    result = append_replace_dict_in_list(
+        items, {"name": "x", "value": 2}, compare_key="name", list_dict_deep_update=deep_update
+    )
+    assert result == ["keep", {"name": "x", "value": 2}, 42, {"name": "x", "value": 2}]
