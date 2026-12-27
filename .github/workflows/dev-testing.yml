@@ -1,0 +1,109 @@
+name: Dev Branch Testing
+on:
+  workflow_dispatch:
+    inputs:
+      python-versions:
+        description: 'List of Python versions to use in matrix, as JSON string'
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      python-versions:
+        description: 'List of Python versions to use in matrix, as JSON string'
+        required: true
+        type: string
+    secrets:
+      DANDI_SANDBOX_API_KEY:
+        required: true
+      AWS_ACCESS_KEY_ID:
+        required: true
+      AWS_SECRET_ACCESS_KEY:
+        required: true
+      S3_GIN_BUCKET:
+        required: true
+
+env:
+  DANDI_SANDBOX_API_KEY: ${{ secrets.DANDI_SANDBOX_API_KEY }}
+
+jobs:
+  run:
+    name: Ubuntu tests with Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJson(inputs.python-versions) }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: git fetch --prune --unshallow --tags
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Global Setup
+        run: |
+          python -m pip install -U pip  # Official recommended way
+          git config --global user.email "CI@example.com"
+          git config --global user.name "CI Almighty"
+
+      - name: Install full requirements
+        run: |
+          pip install --no-cache-dir .[full]
+          pip install --group test --group sorting_analyzer
+
+      # --force-reinstall --no-deps on every dev install: pip skips a git install when the
+      # cloned project declares a version it already has (probeinterface main declares the
+      # released 0.3.2), which silently leaves the release in place. --no-deps keeps each
+      # step to the one package it names, so a later step cannot pull an earlier dev
+      # install back to its release as a dependency.
+      - name: Dev gallery - ROIExtractors
+        run: pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/CatalystNeuro/roiextractors@main
+      - name: Dev gallery - DANDI
+        run: pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/dandi/dandi-cli@master
+      - name: Dev gallery - PyNWB
+        run: pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/NeurodataWithoutBorders/pynwb@dev
+      - name: Dev gallery - ProbeInterface
+        run: pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/spikeinterface/probeinterface@main
+      - name: Dev gallery - SpikeInterface
+        run: pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/spikeinterface/spikeinterface@main
+      - name: Dev gallery - NEO
+        run: pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/NeuralEnsemble/python-neo@master
+      - name: Dev gallery - HDMF
+        run: pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/hdmf-dev/hdmf@dev
+      # hdmf-zarr requires Python 3.12, and neuroconv does not install it on 3.11.
+      - name: Dev gallery - HDMF-ZARR
+        if: ${{ matrix.python-version != '3.11' }}
+        run : pip install --no-cache-dir --force-reinstall --no-deps git+https://github.com/hdmf-dev/hdmf-zarr@dev
+
+      # The dev installs above pass --no-deps, so a dependency that a dev branch newly declared is never
+      # fetched: roiextractors added lazyslice on 2026-09-03 and every ophys test failed to import for six
+      # days. Install the ones that are absent and leave the version-mismatch lines alone, since installing
+      # eight dev branches over their released dependencies produces those on purpose.
+      - name: Install the dependencies the dev installs skipped
+        run: |
+          missing=$(pip check | sed -n 's/.* requires \([A-Za-z0-9._-]*\), which is not installed\./\1/p' | sort -u)
+          if [ -n "$missing" ]; then
+            echo "Installing dependencies the dev branches added: $missing"
+            pip install --no-cache-dir $missing
+          fi
+          remaining=$(pip check | sed -n 's/.* requires \([A-Za-z0-9._-]*\), which is not installed\./\1/p' | sort -u)
+          if [ -n "$remaining" ]; then
+            echo "Still missing after install: $remaining"
+            exit 1
+          fi
+
+      - name: Display installed packages and their sources
+        run: |
+          pip list
+
+      - name: Prepare data for tests
+        uses: ./.github/actions/load-data
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          s3-gin-bucket: ${{ secrets.S3_GIN_BUCKET }}
+
+
+      - name: Run full pytest
+        run: pytest
