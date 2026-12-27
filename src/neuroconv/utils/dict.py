@@ -97,7 +97,9 @@ def append_replace_dict_in_list(
         indxs = [
             idx
             for idx, item in enumerate(ls)
-            if isinstance(item, collections.abc.Mapping) and d.get(compare_key, None) == item[compare_key]
+            if isinstance(item, collections.abc.Mapping)
+            and compare_key in item
+            and d.get(compare_key, None) == item[compare_key]
         ]
         if len(indxs) > 0:
             for idx in indxs:

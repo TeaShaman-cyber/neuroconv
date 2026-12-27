@@ -127,3 +127,20 @@ def test_append_replace_dict_preserves_mixed_list_positions(deep_update):
         items, {"name": "x", "value": 2}, compare_key="name", list_dict_deep_update=deep_update
     )
     assert result == ["keep", {"name": "x", "value": 2}, 42, {"name": "x", "value": 2}]
+
+
+@pytest.mark.parametrize("deep_update", [True, False])
+def test_append_replace_dict_skips_mappings_without_compare_key(deep_update):
+    items = [{"value": 1}, {"name": "x", "value": 2}]
+    result = append_replace_dict_in_list(
+        items, {"name": "x", "value": 3}, compare_key="name", list_dict_deep_update=deep_update
+    )
+    assert result == [{"value": 1}, {"name": "x", "value": 3}]
+
+
+def test_append_replace_dict_appends_when_no_mapping_has_compare_key():
+    items = [{"value": 1}]
+    assert append_replace_dict_in_list(items, {"name": "x"}, compare_key="name") == [
+        {"value": 1},
+        {"name": "x"},
+    ]
