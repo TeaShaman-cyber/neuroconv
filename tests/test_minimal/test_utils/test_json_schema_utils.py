@@ -296,3 +296,39 @@ def test_dict_deep_update_copy_false_updates_nested_dicts_in_place():
     assert result is a
     assert a["outer"] is inner
     assert inner == dict(x=1, y=2)
+
+
+@pytest.mark.parametrize("overwrite", [True, False])
+@pytest.mark.parametrize("property_key", ["properties", "patternProperties"])
+def test_fill_defaults_nested_contract(overwrite, property_key):
+    schema = {
+        "type": "object",
+        property_key: {
+            "nested": {
+                "type": "object",
+                "properties": {
+                    "existing": {"type": "number", "default": 1},
+                    "missing": {"type": "number"},
+                    "untouched": {"type": "number"},
+                },
+            }
+        },
+    }
+    defaults = {"nested": {"existing": 2, "missing": 3, "unknown": 4}}
+    fill_defaults(schema, defaults, overwrite=overwrite)
+    assert schema[property_key]["nested"]["properties"] == {
+        "existing": {"type": "number", "default": 2 if overwrite else 1},
+        "missing": {"type": "number", "default": 3},
+        "untouched": {"type": "number"},
+    }
+
+
+def test_fill_defaults_prefers_named_properties():
+    schema = {
+        "type": "object",
+        "properties": {"a": {"type": "number"}},
+        "patternProperties": {"a": {"type": "number"}},
+    }
+    fill_defaults(schema, {"a": 5})
+    assert schema["properties"]["a"]["default"] == 5
+    assert "default" not in schema["patternProperties"]["a"]
