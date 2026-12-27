@@ -1,0 +1,189 @@
+from pathlib import Path
+
+from pydantic import FilePath
+from pynwb import NWBFile
+
+from ..baserecordingastimeseriesinterface import BaseRecordingAsTimeSeriesInterface
+from ....utils import DeepDict, get_json_schema_from_method_signature
+
+
+class EDFAnalogInterface(BaseRecordingAsTimeSeriesInterface):
+    """
+    Primary data interface for converting auxiliary data streams from EDF files.
+
+    This interface is designed to handle all the signals that should NOT be stored as ElectricalSeries,
+    including physiological monitoring signals, triggers and any other auxiliary data which does not
+    come from electrode channels.
+
+    If your data consists of electrical recording channels you should use the
+    :py:class:`~neuroconv.datainterfaces.ecephys.edf.edfdatainterface.EDFRecordingInterface`.
+    """
+
+    display_name = "EDF Analog"
+    keywords = ("edf", "analog", "physiological", "trigger", "auxiliary")
+    associated_suffixes = (".edf",)
+    info = "Interface for converting EDF analog data (from auxiliary channels)."
+
+    @classmethod
+    def get_source_schema(cls) -> dict:
+        source_schema = get_json_schema_from_method_signature(method=cls.__init__)
+        source_schema["properties"]["file_path"]["description"] = "Path to the .edf file."
+        return source_schema
+
+    @classmethod
+    def get_stream_names(cls, file_path: FilePath) -> list[str]:
+        """
+        Get the names of the streams available in an EDF file.
+
+        A stream is a set of channels that share a sampling rate, so a file that sampled some of
+        its signals at a different rate than the rest carries more than one.
+
+        Parameters
+        ----------
+        file_path : FilePath
+            Path to the EDF file
+
+        Returns
+        -------
+        list of str
+            List of the stream names in the EDF file
+        """
+        from spikeinterface.extractors.extractor_classes import EDFRecordingExtractor
+
+        stream_names, _ = EDFRecordingExtractor.get_streams(file_path=file_path)
+        return stream_names
+
+    @staticmethod
+    def get_available_channel_ids(file_path: FilePath) -> list:
+        """
+        Get all available channel names from an EDF file.
+
+        The names span the whole file. A file that sampled some of its signals at a different rate
+        than the rest holds them in separate streams, and an interface reads one stream at a time, so
+        the channels of the stream it holds are a subset of these. They are read from the file's
+        header, so this works on a file with more than one stream.
+
+        Parameters
+        ----------
+        file_path : FilePath
+            Path to the EDF file
+
+        Returns
+        -------
+        list
+            List of all channel names in the EDF file
+        """
+        from pyedflib import EdfReader
+
+        edf_reader = EdfReader(str(file_path))
+        try:
+            channel_names = edf_reader.getSignalLabels()
+        finally:
+            # EDFlib refuses to open a file it already has open, so the handle is released here
+            # rather than left to garbage collection.
+            edf_reader.close()
+
+        return channel_names
+
+    def __init__(
+        self,
+        file_path: FilePath,
+        *,
+        channels_to_include: list[str] | None = None,
+        verbose: bool = False,
+        metadata_key: str | None = None,
+        stream_name: str | None = None,
+    ):
+        """
+        Load and prepare analog data from EDF format.
+
+        Parameters
+        ----------
+        file_path : FilePath
+            Path to the EDF file
+        channels_to_include : list of str, optional
+            Channels to convert, by the names in ``get_channel_names()``, written in the order listed. Every
+            channel is converted when omitted. A name that is not one of the interface's channels raises.
+        verbose : bool, default: False
+            Verbose output
+        metadata_key : str, optional
+            Key for the TimeSeries metadata in the metadata dictionary. This addresses the entry;
+            the written object's name is the entry's ``name`` field. Defaults to ``"edf_analog"``.
+        stream_name : str, optional
+            Name of the stream the channels are read from, as returned by ``get_stream_names``. A file
+            that sampled some of its signals at a different rate than the rest carries more than one
+            stream and cannot be read without naming one, since a single recording holds a single
+            sampling rate.
+        """
+
+        from spikeinterface.extractors import read_edf
+
+        self._file_path = Path(file_path)
+        self.metadata_key = metadata_key or "edf_analog"
+
+        self.recording_extractor = read_edf(
+            file_path=self._file_path, stream_name=stream_name, all_annotations=True, use_names_as_ids=True
+        )
+
+        super().__init__(
+            file_path=self._file_path,
+            channels_to_include=channels_to_include,
+            verbose=verbose,
+            stream_name=stream_name,
+        )
+
+        self._include_channels(channels_to_include)
+
+    @property
+    def channel_ids(self):
+        """Gets the channel ids of the data."""
+        return self.recording_extractor.get_channel_ids()
+
+    def get_metadata(self) -> DeepDict:
+        metadata = super().get_metadata()
+
+        channels_string = ", ".join(self.get_channel_names())
+        metadata["TimeSeries"][self.metadata_key] = dict(
+            name="TimeSeriesAnalogEDF",
+            description=f"Auxiliary signals from the EDF format. Channels: {channels_string}",
+        )
+
+        return metadata
+
+    def add_to_nwbfile(
+        self,
+        nwbfile: NWBFile,
+        metadata: dict | None = None,
+        *,
+        stub_test: bool = False,
+        iterator_type: str | None = "v2",
+        iterator_options: dict | None = None,
+        always_write_timestamps: bool = False,
+    ):
+        """
+        Add analog channel data to an NWB file.
+
+        Parameters
+        ----------
+        nwbfile : NWBFile
+            The NWB file to which the analog data will be added
+        metadata : dict, optional
+            Metadata dictionary with device information. If None, uses default metadata
+        stub_test : bool, default: False
+            If True, only writes a small amount of data for testing
+        iterator_type : str, optional, default: "v2"
+            Type of iterator to use for data streaming
+        iterator_options : dict, optional
+            Additional options for the iterator
+        always_write_timestamps : bool, default: False
+            If True, always writes timestamps instead of using sampling rate
+        """
+
+        super().add_to_nwbfile(
+            nwbfile=nwbfile,
+            metadata=metadata,
+            stub_test=stub_test,
+            iterator_type=iterator_type,
+            iterator_options=iterator_options,
+            always_write_timestamps=always_write_timestamps,
+        )
