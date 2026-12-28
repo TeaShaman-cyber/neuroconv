@@ -39,7 +39,6 @@ def test_conversion_options_validation_with_type_and_callable(tmp_path):
     """
 
     class InterfaceWithIteratorOptions(MockInterface):
-
         def add_to_nwbfile(
             self,
             nwbfile: NWBFile,
@@ -81,3 +80,31 @@ def test_conversion_options_validation_with_type_and_callable(tmp_path):
 
     nwbfile_path = tmp_path / "converter_test.nwb"
     converter.run_conversion(nwbfile_path=nwbfile_path, overwrite=True, conversion_options=conversion_options)
+
+
+def test_converter_metadata_schema_with_referenced_property():
+    class InterfaceWithSchemaReferences(MockInterface):
+        def get_metadata_schema(self):
+            # Supply only the interface-specific extension; the converter supplies the base schema.
+            return {
+                "type": "object",
+                "properties": {
+                    "Extra": {
+                        "type": "object",
+                        "properties": {
+                            "device": {"$ref": "#/definitions/DeviceRegistryEntry"},
+                        },
+                    },
+                },
+            }
+
+        def get_metadata(self):
+            metadata = super().get_metadata()
+            metadata["Extra"] = {"device": {"name": "Probe"}}
+            return metadata
+
+    converter = ConverterPipe(data_interfaces={"Example": InterfaceWithSchemaReferences()})
+    schema = converter.get_metadata_schema()
+    properties = schema["properties"]["Extra"]["properties"]
+    assert properties["device"] == {"$ref": "#/definitions/DeviceRegistryEntry"}
+    converter.validate_metadata(converter.get_metadata())

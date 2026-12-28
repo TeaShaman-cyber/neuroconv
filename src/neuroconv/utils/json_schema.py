@@ -337,7 +337,18 @@ def fill_defaults(schema: dict[str, Any], defaults: dict[str, Any], overwrite: b
 
     for key, val in schema[properties_reference].items():
         if key in defaults:
-            if val["type"] == "object":
+            # Boolean schemas cannot carry annotations. Draft-07 ignores siblings of $ref,
+            # so leave reference nodes alone instead of inserting an ineffective default.
+            if not isinstance(val, dict) or "$ref" in val:
+                continue
+            # A schema may constrain object properties without requiring an object.
+            # Only recurse into such a schema when the supplied default is a mapping.
+            has_untyped_properties = (
+                "type" not in val
+                and ("properties" in val or "patternProperties" in val)
+                and isinstance(defaults[key], dict)
+            )
+            if val.get("type") == "object" or has_untyped_properties:
                 fill_defaults(val, defaults[key], overwrite=overwrite)
             else:
                 if overwrite or ("default" not in val):
