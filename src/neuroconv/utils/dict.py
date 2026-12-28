@@ -277,6 +277,10 @@ class DeepDict(defaultdict):
         """
         return DeepDict(self.to_dict())
 
+    def __copy__(self) -> "DeepDict":
+        """Use the same copy semantics as the explicit copy method."""
+        return self.copy()
+
     def __deepcopy__(self, memodict: dict = {}) -> "DeepDict":
         return DeepDict(deepcopy(self.to_dict()))
 
