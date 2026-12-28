@@ -337,9 +337,19 @@ def fill_defaults(schema: dict[str, Any], defaults: dict[str, Any], overwrite: b
 
     for key, val in schema[properties_reference].items():
         if key in defaults:
-            # Boolean schemas cannot carry annotations. Draft-07 ignores siblings of $ref,
-            # so leave reference nodes alone instead of inserting an ineffective default.
-            if not isinstance(val, dict) or "$ref" in val:
+            # Boolean schemas cannot carry annotations.
+            if not isinstance(val, dict):
+                continue
+            if "$ref" in val:
+                # A default beside $ref is ignored in Draft-07. Wrap a plain reference
+                # to annotate this occurrence without changing the shared definition.
+                # Leave references with siblings untouched: moving their keywords can
+                # change validation or invalidate JSON pointers into the original node.
+                if len(val) == 1:
+                    schema[properties_reference][key] = {
+                        "allOf": [dict(val)],
+                        "default": defaults[key],
+                    }
                 continue
             # A schema may constrain object properties without requiring an object.
             # Only recurse into such a schema when the supplied default is a mapping.

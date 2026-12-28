@@ -106,5 +106,8 @@ def test_converter_metadata_schema_with_referenced_property():
     converter = ConverterPipe(data_interfaces={"Example": InterfaceWithSchemaReferences()})
     schema = converter.get_metadata_schema()
     properties = schema["properties"]["Extra"]["properties"]
-    assert properties["device"] == {"$ref": "#/definitions/DeviceRegistryEntry"}
+    assert properties["device"] == {
+        "allOf": [{"$ref": "#/definitions/DeviceRegistryEntry"}],
+        "default": {"name": "Probe"},
+    }
     converter.validate_metadata(converter.get_metadata())
