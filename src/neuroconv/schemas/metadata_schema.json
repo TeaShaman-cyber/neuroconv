@@ -200,10 +200,10 @@
         },
         "ImageSegmentation": {
           "type": "object",
-          "required": ["name", "plane_segmentation"],
+          "required": ["name", "plane_segmentations"],
           "properties": {
             "name":  {"type": "string"},
-            "PlaneSegmentations": {
+            "plane_segmentations": {
               "type": "array",
               "items": {
                 "title": "PlaneSegmentation",
