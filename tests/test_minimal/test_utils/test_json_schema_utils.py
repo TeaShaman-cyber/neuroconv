@@ -4,6 +4,7 @@ from copy import deepcopy
 
 import numpy as np
 import pytest
+from jsonschema import Draft7Validator
 from pynwb.image import ImageSeries
 from pynwb.ophys import ImagingPlane, TwoPhotonSeries
 
@@ -312,7 +313,7 @@ def test_fill_defaults_handles_reference_composition_and_boolean_schemas(overwri
     }
     fill_defaults(schema, {"ref": "new", "union": "new", "unconstrained": 3, "boolean": 4}, overwrite=overwrite)
     assert schema["properties"] == {
-        "ref": {"$ref": "#/definitions/Text"},
+        "ref": {"allOf": [{"$ref": "#/definitions/Text"}], "default": "new"},
         "union": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": "new" if overwrite else "old"},
         "unconstrained": {"default": 3},
         "boolean": True,
@@ -335,3 +336,48 @@ def test_fill_defaults_recurses_into_untyped_object_properties(overwrite):
         }
     }
     assert schema["properties"]["scalar"] == {"properties": {"a": {"type": "integer"}}, "default": "allowed"}
+
+
+def test_fill_defaults_keeps_reference_defaults_local_and_validation_unchanged():
+    reference = {"$ref": "#/definitions/Device"}
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {"first": reference, "second": reference, "untouched": reference},
+        "definitions": {
+            "Device": {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+                "additionalProperties": False,
+            }
+        },
+    }
+    original = deepcopy(schema)
+    fill_defaults(schema, {"first": {"name": "A"}, "second": {"name": "B"}})
+    assert schema["properties"]["first"] == {"allOf": [reference], "default": {"name": "A"}}
+    assert schema["properties"]["second"] == {"allOf": [reference], "default": {"name": "B"}}
+    assert schema["properties"]["untouched"] == reference
+    assert schema["definitions"] == original["definitions"]
+    fill_defaults(schema, {"first": {"name": "C"}}, overwrite=False)
+    assert schema["properties"]["first"]["default"] == {"name": "A"}
+    fill_defaults(schema, {"first": {"name": "C"}})
+    assert schema["properties"]["first"]["default"] == {"name": "C"}
+    Draft7Validator.check_schema(schema)
+    cases = [{}, {"name": "x"}, {"name": 1}, {"name": "x", "extra": 1}, None, "x"]
+    for field in schema["properties"]:
+        for value in cases:
+            instance = {field: value}
+            assert Draft7Validator(schema).is_valid(instance) == Draft7Validator(original).is_valid(instance)
+    assert Draft7Validator(schema).is_valid({})
+
+
+def test_fill_defaults_preserves_reference_siblings():
+    # Activating previously ignored siblings would change Draft-07 validation.
+    schema = {
+        "properties": {"value": {"$ref": "#/definitions/Text", "type": "number"}},
+        "definitions": {"Text": {"type": "string"}},
+    }
+    original = deepcopy(schema)
+    fill_defaults(schema, {"value": "a"})
+    assert schema == original
