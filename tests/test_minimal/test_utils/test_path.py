@@ -24,3 +24,20 @@ def test_mixed_path():
     mixed_path = "/Users/anon\\Desktop\\file.txt"
     result = infer_path(mixed_path)
     assert isinstance(result, PureWindowsPath)
+
+
+def test_windows_drive_with_forward_slashes():
+    result = infer_path("C:/Users/anon/file.txt")
+    assert result == PureWindowsPath("C:/Users/anon/file.txt")
+    assert result.drive == "C:"
+    assert result.is_absolute()
+
+
+def test_windows_drive_root_with_forward_slash():
+    result = infer_path("d:/")
+    assert result == PureWindowsPath("d:/")
+    assert result.is_absolute()
+
+
+def test_colon_in_posix_relative_path_is_not_a_windows_drive():
+    assert infer_path("folder:name/file.txt") == Path("folder:name/file.txt")

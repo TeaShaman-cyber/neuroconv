@@ -25,7 +25,7 @@ def infer_path(path: str) -> PureWindowsPath | Path:
     >>> infer_path('/Users/anon/Desktop/file.txt')
     PosixPath('/Users/anon/Desktop/file.txt')
     """
-    if re.match(r"^[A-Za-z]:\\", path) or "\\" in path:
+    if re.match(r"^[A-Za-z]:[\\/]", path) or "\\" in path:
         return PureWindowsPath(path)
     else:
         return Path(path)
