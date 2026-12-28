@@ -65,7 +65,9 @@ class _NWBConversionOptionsEncoder(_GenericNeuroconvEncoder):
 
         # Serialize callable objects (e.g. callback functions in progress_bar_options)
         if callable(obj):
-            return f"{obj.__module__}.{obj.__qualname__}"
+            module = getattr(obj, "__module__", type(obj).__module__)
+            qualname = getattr(obj, "__qualname__", type(obj).__qualname__)
+            return f"{module}.{qualname}"
 
         return super().default(obj)
 
