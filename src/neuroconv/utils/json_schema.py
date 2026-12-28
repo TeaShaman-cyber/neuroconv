@@ -337,7 +337,11 @@ def fill_defaults(schema: dict[str, Any], defaults: dict[str, Any], overwrite: b
 
     for key, val in schema[properties_reference].items():
         if key in defaults:
-            if val["type"] == "object":
+            # Boolean schemas cannot carry annotations. Draft-07 ignores siblings of $ref,
+            # so leave reference nodes alone instead of inserting an ineffective default.
+            if not isinstance(val, dict) or "$ref" in val:
+                continue
+            if val.get("type") == "object":
                 fill_defaults(val, defaults[key], overwrite=overwrite)
             else:
                 if overwrite or ("default" not in val):

@@ -296,3 +296,24 @@ def test_dict_deep_update_copy_false_updates_nested_dicts_in_place():
     assert result is a
     assert a["outer"] is inner
     assert inner == dict(x=1, y=2)
+
+
+@pytest.mark.parametrize("overwrite", [True, False])
+def test_fill_defaults_handles_reference_composition_and_boolean_schemas(overwrite):
+    schema = {
+        "type": "object",
+        "properties": {
+            "ref": {"$ref": "#/definitions/Text"},
+            "union": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": "old"},
+            "unconstrained": {},
+            "boolean": True,
+        },
+        "definitions": {"Text": {"type": "string"}},
+    }
+    fill_defaults(schema, {"ref": "new", "union": "new", "unconstrained": 3, "boolean": 4}, overwrite=overwrite)
+    assert schema["properties"] == {
+        "ref": {"$ref": "#/definitions/Text"},
+        "union": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": "new" if overwrite else "old"},
+        "unconstrained": {"default": 3},
+        "boolean": True,
+    }
