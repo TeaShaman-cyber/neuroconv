@@ -317,3 +317,21 @@ def test_fill_defaults_handles_reference_composition_and_boolean_schemas(overwri
         "unconstrained": {"default": 3},
         "boolean": True,
     }
+
+
+@pytest.mark.parametrize("overwrite", [True, False])
+def test_fill_defaults_recurses_into_untyped_object_properties(overwrite):
+    schema = {
+        "properties": {
+            "nested": {"properties": {"a": {"type": "integer", "default": 1}, "b": {"type": "string"}}},
+            "scalar": {"properties": {"a": {"type": "integer"}}},
+        }
+    }
+    fill_defaults(schema, {"nested": {"a": 2, "b": "new"}, "scalar": "allowed"}, overwrite=overwrite)
+    assert schema["properties"]["nested"] == {
+        "properties": {
+            "a": {"type": "integer", "default": 2 if overwrite else 1},
+            "b": {"type": "string", "default": "new"},
+        }
+    }
+    assert schema["properties"]["scalar"] == {"properties": {"a": {"type": "integer"}}, "default": "allowed"}
