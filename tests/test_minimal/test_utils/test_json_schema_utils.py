@@ -2,6 +2,7 @@ import json
 import os
 from copy import deepcopy
 
+import jsonschema
 import numpy as np
 import pytest
 from pynwb.image import ImageSeries
@@ -10,6 +11,7 @@ from pynwb.ophys import ImagingPlane, TwoPhotonSeries
 from neuroconv.utils import (
     dict_deep_update,
     fill_defaults,
+    get_metadata_schema_for_icephys,
     get_schema_from_hdmf_class,
     load_dict_from_file,
 )
@@ -296,3 +298,42 @@ def test_dict_deep_update_copy_false_updates_nested_dicts_in_place():
     assert result is a
     assert a["outer"] is inner
     assert inner == dict(x=1, y=2)
+
+
+@pytest.mark.parametrize(
+    ("session_update", "valid"),
+    [
+        ({}, True),
+        ({"icephys_experiment_type": "voltage_clamp"}, True),
+        ({"name": 123}, False),
+        ({"relative_session_start_time": "not a number"}, False),
+        ({"recordings": [{"intracellular_recordings_table_ind": "not a number"}]}, False),
+        ({"recordings": [42]}, False),
+    ],
+)
+def test_legacy_icephys_session_schema_validates_declared_fields(session_update, valid):
+    # Legacy ABF metadata can explicitly contain a null experiment type when not provided.
+    session = {
+        "name": "recording.abf",
+        "relative_session_start_time": 0.0,
+        "icephys_experiment_type": None,
+        "stimulus_type": "not described",
+        "recordings": [
+            {
+                "intracellular_recordings_table_ind": 0,
+                "simultaneous_recordings_table_ind": 0,
+                "sequential_recordings_table_ind": 0,
+            }
+        ],
+    }
+    session.update(session_update)
+    # The helper is embedded at this path by LegacyBaseIcephysInterface.
+    schema = {"type": "object", "properties": {"Icephys": get_metadata_schema_for_icephys()}}
+    metadata = {
+        "Icephys": {
+            "Device": [{"name": "d"}],
+            "Electrodes": [{"name": "e", "description": "electrode", "device": "d"}],
+            "Sessions": [session],
+        }
+    }
+    assert jsonschema.Draft7Validator(schema).is_valid(metadata) == valid
