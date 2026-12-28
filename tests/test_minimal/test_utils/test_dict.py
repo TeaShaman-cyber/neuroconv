@@ -1,6 +1,6 @@
 import json
 import unittest
-from copy import deepcopy
+from copy import copy, deepcopy
 
 import yaml
 
@@ -117,3 +117,16 @@ class TestDeepDict(unittest.TestCase):
         dd2["a"]["b"]["c"] = 0
         self.assertEqual(dd2["a"]["b"]["c"], 0)
         self.assertEqual(self.dd["a"]["b"]["c"], 42)
+
+    def test_copy_protocol_matches_copy_method(self):
+        leaf = [1]
+        self.dd["a"]["items"] = leaf
+        copied = copy(self.dd)
+        assert isinstance(copied, DeepDict)
+        assert copied == self.dd.copy()
+        assert copied["a"] is not self.dd["a"]
+        assert copied["a"]["items"] is leaf
+        copied["a"]["b"]["c"] = 0
+        assert self.dd["a"]["b"]["c"] == 42
+        assert isinstance(copied["new"]["nested"], DeepDict)
+        assert "new" not in self.dd
