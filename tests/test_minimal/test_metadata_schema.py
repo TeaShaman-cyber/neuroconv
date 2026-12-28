@@ -262,14 +262,21 @@ def test_subject_age_pattern():
 @pytest.mark.parametrize(
     ("segmentation", "valid"),
     [
-        ({"name": "segmentation", "PlaneSegmentations": [{"name": "plane", "description": "ROIs"}]}, True),
+        ({"name": "segmentation", "plane_segmentations": [{"name": "plane", "description": "ROIs"}]}, True),
         ({"name": "segmentation", "plane_segmentation": []}, False),
-        ({"name": "segmentation", "PlaneSegmentations": "not an array"}, False),
+        ({"name": "segmentation", "PlaneSegmentations": []}, False),
+        ({"name": "segmentation", "plane_segmentations": "not an array"}, False),
     ],
 )
-def test_image_segmentation_requires_declared_plane_segmentations(segmentation, valid):
+def test_image_segmentation_requires_legacy_plane_segmentations(segmentation, valid):
     metadata_schema = load_dict_from_file(
         Path(__file__).parent.parent.parent / "src" / "neuroconv" / "schemas" / "metadata_schema.json"
     )
     metadata = {"NWBFile": {}, "Ophys": {"Devices": [], "ImageSegmentation": segmentation}}
     assert jsonschema.Draft7Validator(metadata_schema).is_valid(metadata) == valid
+    if valid:
+        from neuroconv.utils._metadata_translation import _translate_old_metadata
+
+        with pytest.warns(FutureWarning, match="old list-based format"):
+            translated = _translate_old_metadata(metadata)
+        assert translated["Ophys"]["PlaneSegmentations"]["plane"]["description"] == "ROIs"
