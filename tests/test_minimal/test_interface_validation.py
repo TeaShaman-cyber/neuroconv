@@ -81,3 +81,13 @@ def test_conversion_options_validation_with_type_and_callable(tmp_path):
 
     nwbfile_path = tmp_path / "converter_test.nwb"
     converter.run_conversion(nwbfile_path=nwbfile_path, overwrite=True, conversion_options=conversion_options)
+
+
+def test_converter_merges_unnamed_schema_alternatives():
+    class UnionSchemaInterface(MockInterface):
+        def get_metadata_schema(self):
+            return {"type": "object", "properties": {"Extra": {"anyOf": [{"type": "string"}, {"type": "null"}]}}}
+
+    converter = ConverterPipe(data_interfaces={"union": UnionSchemaInterface()})
+    schema = converter.get_metadata_schema()
+    assert schema["properties"]["Extra"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
