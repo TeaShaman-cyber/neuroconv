@@ -1,5 +1,7 @@
 from datetime import datetime
+from functools import partial
 
+import pytest
 from pynwb import NWBFile
 
 from neuroconv import ConverterPipe
@@ -29,7 +31,8 @@ def test_conversion_options_validation(tmp_path):
     converter.run_conversion(nwbfile_path=nwbfile_path, overwrite=True, conversion_options=conversion_options)
 
 
-def test_conversion_options_validation_with_type_and_callable(tmp_path):
+@pytest.mark.parametrize("callback_kind", ["function", "partial", "instance"])
+def test_conversion_options_validation_with_type_and_callable(tmp_path, callback_kind):
     """Test that type objects and callables in conversion_options don't break validation.
 
     This is a regression test for https://github.com/catalystneuro/neuroconv/pull/1667.
@@ -39,14 +42,13 @@ def test_conversion_options_validation_with_type_and_callable(tmp_path):
     """
 
     class InterfaceWithIteratorOptions(MockInterface):
-
         def add_to_nwbfile(
             self,
             nwbfile: NWBFile,
             metadata: dict | None,
             iterator_options: dict | None = None,
         ):
-            pass
+            assert iterator_options["progress_bar_options"]["callback"] is callback
 
     class MyProgressBar:
         pass
@@ -54,10 +56,16 @@ def test_conversion_options_validation_with_type_and_callable(tmp_path):
     def my_callback():
         pass
 
+    class CallableCallback:
+        def __call__(self):
+            pass
+
+    callback = {"function": my_callback, "partial": partial(my_callback), "instance": CallableCallback()}[callback_kind]
+
     iterator_options = dict(
         display_progress=True,
         progress_bar_class=MyProgressBar,
-        progress_bar_options=dict(callback=my_callback),
+        progress_bar_options=dict(callback=callback),
     )
 
     interface = InterfaceWithIteratorOptions()
